@@ -16,17 +16,22 @@ class Fragment:
     minutes: int
     level: int
     page: int
+    follows: str | None = None
 
     @classmethod
     def from_body(cls, body):
         kind=body["kind"]
         if kind not in PARTS:
             raise BusinessError("Invalid excerpt teaching phase",400)
+        follows=body.get("follows")
+        if follows is not None:
+            follows=parse.code(follows,"following action")
         return cls(parse.code(body["code"],"excerpt"),parse.code(body["booklet"],"booklet"),
                    kind,parse.text(body["caption"],"component caption"),
                    parse.integer(body["minutes"],"duration",1,99),
                    parse.integer(body["level"],"minimum audience level",1,3),
-                   parse.integer(body["page"],"booklet page",1,1000))
+                   parse.integer(body["page"],"booklet page",1,1000),
+                   follows)
 
 
 def booklet(conn,key):
@@ -61,8 +66,15 @@ def catalogue(conn,body,_role):
     source=booklet(conn,item.source)
     if source["state"]!="open":
         raise BusinessError("Withdrawn booklet cannot supply excerpts")
-    conn.execute("INSERT INTO excerpts VALUES(?,?,?,?,?,?,?)",
-                 (item.code,item.source,item.kind,item.caption,item.minutes,item.level,item.page))
+    if item.follows is not None:
+        if item.kind!="cleanup":
+            raise BusinessError("Only a closing excerpt may follow an action")
+        action=fragment(conn,item.follows)
+        if action["kind"]!="motion":
+            raise BusinessError("A closing excerpt must follow a motion action")
+    conn.execute("INSERT INTO excerpts VALUES(?,?,?,?,?,?,?,?)",
+                 (item.code,item.source,item.kind,item.caption,item.minutes,item.level,item.page,
+                  item.follows))
     return fragment(conn,item.code)
 
 

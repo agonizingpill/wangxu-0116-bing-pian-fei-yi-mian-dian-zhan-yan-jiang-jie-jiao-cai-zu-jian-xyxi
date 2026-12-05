@@ -61,8 +61,12 @@ def book(conn,body,_role):
     ).fetchone()
     if clash:
         raise BusinessError("Presenter is already booked within this interval")
-    conn.execute("INSERT INTO stations VALUES(?,?,?,?,?,?,?,'booked',1)",
-                 (code,row["credential"],row["craft"],row["audience_level"],duration,body["starts"],body["ends"]))
+    offline=parse.boolean(body.get("offline",0),"offline station flag")
+    conn.execute(
+        "INSERT INTO stations(station,credential,craft,audience_level,mins,start_at,wrap_at,state,revision,offline) "
+        "VALUES(?,?,?,?,?,?,?,'booked',1,?)",
+        (code,row["credential"],row["craft"],row["audience_level"],duration,body["starts"],body["ends"],offline),
+    )
     return station(conn,code)
 
 
@@ -76,6 +80,16 @@ def advance(conn,body,_role):
         raise BusinessError("Invalid demonstration state change")
     if target=="live":
         qualified(conn,old)
+        condition=body.get("condition")
+        if old["offline"]:
+            if condition not in ("dry","wet"):
+                raise BusinessError("An offline opening must record whether the dough is dry or wet")
+            if old["condition"] is not None and old["condition"]!=condition:
+                raise BusinessError("Dough condition was already recorded at this opening")
+        elif condition is not None:
+            raise BusinessError("Only an offline station may record a dough condition")
+    else:
+        condition=None
     stamp=body["when"]
     parse.stamp(stamp)
     if target=="live" and stamp!=old["start_at"]:
@@ -83,7 +97,8 @@ def advance(conn,body,_role):
     if target=="finished" and stamp<old["wrap_at"]:
         raise BusinessError("Station is still within the booked demonstration interval")
     witness=parse.code(body["witness"],"floor witness")
-    conn.execute("UPDATE stations SET state=?,revision=revision+1 WHERE station=?",(target,old["station"]))
+    conn.execute("UPDATE stations SET state=?,revision=revision+1,condition=COALESCE(?,condition) WHERE station=?",
+                 (target,condition,old["station"]))
     conn.execute("INSERT INTO station_witness VALUES(?,?,?,?)",(old["station"],target,witness,stamp))
     return station(conn,old["station"])
 

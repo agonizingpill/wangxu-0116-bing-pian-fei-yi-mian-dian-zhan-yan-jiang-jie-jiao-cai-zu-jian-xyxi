@@ -26,6 +26,8 @@ def expose(conn,body,role):
     station,item=variants.usable(conn,record,body["excerpt"])
     if record["state"]!="issued" or station["state"] not in ("live","finished"):
         raise BusinessError("Exposure requires a physically opened demonstration")
+    if not variants.on_signed_route(conn,record,item["code"]):
+        raise BusinessError("Excerpt is not on the paper route signed at opening")
     occurs,arrived=body["seen"],body["received"]
     validate_receipt(occurs,arrived,EXPOSURE_DEADLINE)
     if not within(station,occurs):

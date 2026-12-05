@@ -23,6 +23,14 @@ def integer(value,label,low,high):
     return value
 
 
+def boolean(value,label):
+    if isinstance(value,bool):
+        return 1 if value else 0
+    if type(value) is int and value in (0,1):
+        return value
+    raise BusinessError(f"Invalid {label}",400)
+
+
 def day(value):
     try:
         parsed=date.fromisoformat(value)
